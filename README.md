@@ -129,25 +129,53 @@ The following is a series of video tutorials for req:
 
 Check more introduction, tutorials, examples, best practices and API references on the [official website](https://req.cool/).
 
+## Ordered Form and Query (Strict Insertion Order, Repeated Keys)
+
+For scenarios requiring strict control over the order of fields and repeated keys (e.g., fingerprinting or anti-bot), you can use ordered APIs for application/x-www-form-urlencoded and URL query.
+
+- Form (application/x-www-form-urlencoded)
+
+```go
+r.FormOrdered([]req.KV{{Key: "email", Value: email}, {Key: "pwd", Value: pwd}, {Key: "langCd", Value: lang}})
+```
+
+- Query
+
+```go
+r.QueryOrdered([]req.KV{{Key: "a", Value: "1"}, {Key: "a", Value: "2"}, {Key: "b", Value: "3"}})
+```
+
+- Helper for migrating from map:
+
+```go
+pairs := req.PairsFromMap(map[string]string{"email": email, "pwd": pwd, "langCd": lang}, []string{"email", "pwd", "langCd"})
+r.FormOrdered(pairs)
+```
+
+Behavior
+
+- Once FormOrdered/QueryOrdered is used, it takes precedence and overrides map-based form/query settings on that request.
+- Repeated keys are allowed and are encoded strictly by insertion order.
+
 ## <a name="Simple-Get">Simple GET</a>
 
 ```go
 package main
 
 import (
-	"fmt"
-	"github.com/imroc/req/v3"
-	"log"
+    "fmt"
+    "github.com/imroc/req/v3"
+    "log"
 )
 
 func main() {
-	client := req.C() // Use C() to create a client.
-	resp, err := client.R(). // Use R() to create a request.
-		Get("https://httpbin.org/uuid")
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(resp)
+    client := req.C() // Use C() to create a client.
+    resp, err := client.R(). // Use R() to create a request.
+        Get("https://httpbin.org/uuid")
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(resp)
 }
 ```
 
@@ -231,61 +259,61 @@ You can set up a unified logic for error handling on the client, so that each ti
 package main
 
 import (
-	"fmt"
-	"github.com/imroc/req/v3"
-	"log"
-	"time"
+    "fmt"
+    "github.com/imroc/req/v3"
+    "log"
+    "time"
 )
 
 type ErrorMessage struct {
-	Message string `json:"message"`
+    Message string `json:"message"`
 }
 
 func (msg *ErrorMessage) Error() string {
-	return fmt.Sprintf("API Error: %s", msg.Message)
+    return fmt.Sprintf("API Error: %s", msg.Message)
 }
 
 type UserInfo struct {
-	Name string `json:"name"`
-	Blog string `json:"blog"`
+    Name string `json:"name"`
+    Blog string `json:"blog"`
 }
 
 var client = req.C().
-	SetUserAgent("my-custom-client"). // Chainable client settings.
-	SetTimeout(5 * time.Second).
-	EnableDumpEachRequest().
-	SetCommonErrorResult(&ErrorMessage{}).
-	OnAfterResponse(func(client *req.Client, resp *req.Response) error {
-		if resp.Err != nil { // There is an underlying error, e.g. network error or unmarshal error.
-			return nil
-		}
-		if errMsg, ok := resp.ErrorResult().(*ErrorMessage); ok {
-			resp.Err = errMsg // Convert api error into go error
-			return nil
-		}
-		if !resp.IsSuccessState() {
-			// Neither a success response nor a error response, record details to help troubleshooting
-			resp.Err = fmt.Errorf("bad status: %s\nraw content:\n%s", resp.Status, resp.Dump())
-		}
-		return nil
-	})
+    SetUserAgent("my-custom-client"). // Chainable client settings.
+    SetTimeout(5 * time.Second).
+    EnableDumpEachRequest().
+    SetCommonErrorResult(&ErrorMessage{}).
+    OnAfterResponse(func(client *req.Client, resp *req.Response) error {
+        if resp.Err != nil { // There is an underlying error, e.g. network error or unmarshal error.
+            return nil
+        }
+        if errMsg, ok := resp.ErrorResult().(*ErrorMessage); ok {
+            resp.Err = errMsg // Convert api error into go error
+            return nil
+        }
+        if !resp.IsSuccessState() {
+            // Neither a success response nor a error response, record details to help troubleshooting
+            resp.Err = fmt.Errorf("bad status: %s\nraw content:\n%s", resp.Status, resp.Dump())
+        }
+        return nil
+    })
 
 func main() {
-	var userInfo UserInfo
-	resp, err := client.R().
-		SetHeader("Accept", "application/vnd.github.v3+json"). // Chainable request settings
-		SetPathParam("username", "imroc").
-		SetSuccessResult(&userInfo). // Unmarshal response body into userInfo automatically if status code is between 200 and 299.
-		Get("https://api.github.com/users/{username}")
+    var userInfo UserInfo
+    resp, err := client.R().
+        SetHeader("Accept", "application/vnd.github.v3+json"). // Chainable request settings
+        SetPathParam("username", "imroc").
+        SetSuccessResult(&userInfo). // Unmarshal response body into userInfo automatically if status code is between 200 and 299.
+        Get("https://api.github.com/users/{username}")
 
-	if err != nil { // Error handling.
-		log.Println("error:", err)
-		return
-	}
+    if err != nil { // Error handling.
+        log.Println("error:", err)
+        return
+    }
 
-	if resp.IsSuccessState() { // Status code is between 200 and 299.
-		fmt.Printf("%s (%s)\n", userInfo.Name, userInfo.Blog)
-	}
+    if resp.IsSuccessState() { // Status code is between 200 and 299.
+        fmt.Printf("%s (%s)\n", userInfo.Name, userInfo.Blog)
+    }
 }
 ```
 
@@ -386,26 +414,26 @@ If you like, you can also use a Do API style like the following to make requests
 package main
 
 import (
-	"fmt"
-	"github.com/imroc/req/v3"
+    "fmt"
+    "github.com/imroc/req/v3"
 )
 
 type APIResponse struct {
-	Origin string `json:"origin"`
-	Url    string `json:"url"`
+    Origin string `json:"origin"`
+    Url    string `json:"url"`
 }
 
 func main() {
-	var resp APIResponse
-	c := req.C().SetBaseURL("https://httpbin.org/post")
-	err := c.Post().
-		SetBody("hello").
-		Do().
-		Into(&resp)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println("My IP is", resp.Origin)
+    var resp APIResponse
+    c := req.C().SetBaseURL("https://httpbin.org/post")
+    err := c.Post().
+        SetBody("hello").
+        Do().
+        Into(&resp)
+    if err != nil {
+        panic(err)
+    }
+    fmt.Println("My IP is", resp.Origin)
 }
 ```
 
@@ -423,71 +451,71 @@ Here is an example of building GitHub's SDK with req, using two styles (`GetUser
 
 ```go
 import (
-	"context"
-	"fmt"
-	"github.com/imroc/req/v3"
+    "context"
+    "fmt"
+    "github.com/imroc/req/v3"
 )
 
 type ErrorMessage struct {
-	Message string `json:"message"`
+    Message string `json:"message"`
 }
 
 // Error implements go error interface.
 func (msg *ErrorMessage) Error() string {
-	return fmt.Sprintf("API Error: %s", msg.Message)
+    return fmt.Sprintf("API Error: %s", msg.Message)
 }
 
 type GithubClient struct {
-	*req.Client
+    *req.Client
 }
 
 func NewGithubClient() *GithubClient {
-	return &GithubClient{
-		Client: req.C().
-			SetBaseURL("https://api.github.com").
-			SetCommonErrorResult(&ErrorMessage{}).
-			EnableDumpEachRequest().
-			OnAfterResponse(func(client *req.Client, resp *req.Response) error {
-				if resp.Err != nil { // There is an underlying error, e.g. network error or unmarshal error.
-					return nil
-				}
-				if errMsg, ok := resp.ErrorResult().(*ErrorMessage); ok {
-					resp.Err = errMsg // Convert api error into go error
-					return nil
-				}
-				if !resp.IsSuccessState() {
-					// Neither a success response nor a error response, record details to help troubleshooting
-					resp.Err = fmt.Errorf("bad status: %s\nraw content:\n%s", resp.Status, resp.Dump())
-				}
-				return nil
-			}),
-	}
+    return &GithubClient{
+        Client: req.C().
+            SetBaseURL("https://api.github.com").
+            SetCommonErrorResult(&ErrorMessage{}).
+            EnableDumpEachRequest().
+            OnAfterResponse(func(client *req.Client, resp *req.Response) error {
+                if resp.Err != nil { // There is an underlying error, e.g. network error or unmarshal error.
+                    return nil
+                }
+                if errMsg, ok := resp.ErrorResult().(*ErrorMessage); ok {
+                    resp.Err = errMsg // Convert api error into go error
+                    return nil
+                }
+                if !resp.IsSuccessState() {
+                    // Neither a success response nor a error response, record details to help troubleshooting
+                    resp.Err = fmt.Errorf("bad status: %s\nraw content:\n%s", resp.Status, resp.Dump())
+                }
+                return nil
+            }),
+    }
 }
 
 type UserProfile struct {
-	Name string `json:"name"`
-	Blog string `json:"blog"`
+    Name string `json:"name"`
+    Blog string `json:"blog"`
 }
 
 // GetUserProfile_Style1 returns the user profile for the specified user.
 // Github API doc: https://docs.github.com/en/rest/users/users#get-a-user
 func (c *GithubClient) GetUserProfile_Style1(ctx context.Context, username string) (user *UserProfile, err error) {
-	_, err = c.R().
-		SetContext(ctx).
-		SetPathParam("username", username).
-		SetSuccessResult(&user).
-		Get("/users/{username}")
-	return
+    _, err = c.R().
+        SetContext(ctx).
+        SetPathParam("username", username).
+        SetSuccessResult(&user).
+        Get("/users/{username}")
+    return
 }
 
 // GetUserProfile_Style2 returns the user profile for the specified user.
 // Github API doc: https://docs.github.com/en/rest/users/users#get-a-user
 func (c *GithubClient) GetUserProfile_Style2(ctx context.Context, username string) (user *UserProfile, err error) {
-	err = c.Get("/users/{username}").
-		SetPathParam("username", username).
-		Do(ctx).
-		Into(&user)
-	return
+    err = c.Get("/users/{username}").
+        SetPathParam("username", username).
+        Do(ctx).
+        Into(&user)
+    return
 }
 ```
 
